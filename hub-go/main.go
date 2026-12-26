@@ -104,8 +104,9 @@ func (h *HubApp) syncLast3Months(syncType string) {
 			}
 		}
 
+		// Dùng /lesvr/getAllDayData cho từng ngày (vì /lesvr/getMonthData của Lumentree luôn trả về tháng hiện tại)
+		var datesToFetch []string
 		for _, item := range months {
-			mData := client.GetMonthData(item.y, item.m)
 			daysInMonth := time.Date(item.y, time.Month(item.m)+1, 0, 0, 0, 0, 0, vnLoc).Day()
 			lastDay := daysInMonth
 			if item.y == today.Year() && item.m == int(today.Month()) {
@@ -116,40 +117,60 @@ func (h *HubApp) syncLast3Months(syncType string) {
 				fetched++
 				dTime, _ := time.ParseInLocation("2006-01-02", dStr, vnLoc)
 				isRecent := today.Sub(dTime) <= 48*time.Hour
-				if dStr == todayStr || isRecent {
-					if detail, pts, err := client.GetDayDetail(dStr); err == nil {
-						act := h.store.UpsertDaily(devID, detail)
-						h.store.SaveDayPoints(devID, dStr, pts)
-						if act == "inserted" {
-							inserted++
-						} else if act == "updated" {
-							updated++
-						}
-						continue
-					}
-				}
-				idx := day - 1
-				pv := idxOrZero(mData["pv"], idx)
-				grid := idxOrZero(mData["grid"], idx)
-				home := idxOrZero(mData["homeload"], idx)
-				ess := idxOrZero(mData["essentialLoad"], idx)
-				batC := idxOrZero(mData["bat"], idx)
-				batD := idxOrZero(mData["batF"], idx)
-				totLoad := math.Round((home+ess)*1000) / 1000
-				solUsed := math.Round(math.Max(0, totLoad-grid-batD)*1000) / 1000
-				act := h.store.UpsertDaily(devID, DailyEnergy{
-					Date: dStr, PvKwh: pv, GridImportKwh: grid, HomeloadKwh: home,
-					EssentialKwh: ess, TotalLoadKwh: totLoad, SolarUsedKwh: solUsed,
-					BatChargeKwh: batC, BatDischargeKwh: batD, Source: "getMonthData",
-				})
-				if act == "inserted" {
-					inserted++
-				} else if act == "updated" {
-					updated++
+				h.store.mu.RLock()
+				old, exists := h.store.data.Daily[devID+"|"+dStr]
+				h.store.mu.RUnlock()
+				if dStr == todayStr || isRecent || !exists || old.Source != "getAllDayData" {
+					datesToFetch = append(datesToFetch, dStr)
 				}
 			}
 		}
-		msg = fmt.Sprintf("Đồng bộ 3 tháng thành công (%d ngày kiểm tra).", fetched)
+
+		// Worker pool 6 luồng tải song song nhanh và nhẹ cho OpenWrt
+		jobs := make(chan string, len(datesToFetch))
+		for _, d := range datesToFetch {
+			jobs <- d
+		}
+		close(jobs)
+
+		var wg sync.WaitGroup
+		var statMu sync.Mutex
+		workers := 6
+		if len(datesToFetch) < workers {
+			workers = len(datesToFetch)
+		}
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				wc := NewLumentreeClient(devID)
+				wc.Token = client.Token
+				wc.DeviceSN = client.DeviceSN
+				for dStr := range jobs {
+					detail, pts, err := wc.GetDayDetail(dStr)
+					if err != nil {
+						statMu.Lock()
+						errs++
+						statMu.Unlock()
+						continue
+					}
+					act := h.store.UpsertDaily(devID, detail)
+					dTime, _ := time.ParseInLocation("2006-01-02", dStr, vnLoc)
+					if dStr == todayStr || today.Sub(dTime) <= 48*time.Hour {
+						h.store.SaveDayPoints(devID, dStr, pts)
+					}
+					statMu.Lock()
+					if act == "inserted" {
+						inserted++
+					} else if act == "updated" {
+						updated++
+					}
+					statMu.Unlock()
+				}
+			}()
+		}
+		wg.Wait()
+		msg = fmt.Sprintf("Đồng bộ 3 tháng (getAllDayData) xong: kiểm tra %d, tải %d, mới %d, cập nhật %d.", fetched, len(datesToFetch), inserted, updated)
 	}
 
 	h.store.AddSyncLog(SyncLogRecord{

@@ -181,6 +181,23 @@ async function refreshDashboard() {
     $("line-grid").className.baseVal = `flow-line ${gridW > 5 ? "active-forward" : gridW < -5 ? "active-reverse" : ""}`;
     $("line-bat").className.baseVal = `flow-line ${batW > 5 ? "active-forward" : batW < -5 ? "active-reverse" : ""}`;
 
+    // Bật/tắt hạt năng lượng chuyển động theo công suất thực tế
+    $("particles-pv").setAttribute("opacity", pvW > 5 ? "1" : "0");
+    $("particles-load").setAttribute("opacity", loadW > 5 ? "1" : "0");
+    $("particles-grid").setAttribute("opacity", Math.abs(gridW) > 5 ? "1" : "0");
+    $("particles-bat").setAttribute("opacity", Math.abs(batW) > 5 ? "1" : "0");
+    if (gridW < -5) {
+      $("anim-grid-1").setAttribute("keyPoints", "1;0");
+      $("anim-grid-1").setAttribute("keyTimes", "0;1");
+      $("anim-grid-2").setAttribute("keyPoints", "1;0");
+      $("anim-grid-2").setAttribute("keyTimes", "0;1");
+    } else {
+      $("anim-grid-1").setAttribute("keyPoints", "0;1");
+      $("anim-grid-1").setAttribute("keyTimes", "0;1");
+      $("anim-grid-2").setAttribute("keyPoints", "0;1");
+      $("anim-grid-2").setAttribute("keyTimes", "0;1");
+    }
+
     // Metric cards
     const td = d.today || {};
     $("m-today-pv").textContent = fmtKwh(td.pv_kwh);

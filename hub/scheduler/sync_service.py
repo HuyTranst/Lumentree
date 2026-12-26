@@ -154,76 +154,36 @@ class SyncService:
             existing_map = {r["date"]: r for r in existing_rows}
 
             for year, month in months:
-                try:
-                    m_data = client.get_month_data(year, month)
-                except Exception as exc:
-                    error_count += 1
-                    message += f"Lỗi getMonthData {month:02d}/{year}: {exc}; "
-                    continue
-
                 days_in_month = calendar.monthrange(year, month)[1]
                 last_day = today.day if (year == today.year and month == today.month) else days_in_month
 
-                pv_arr = m_data.get("pv", [])
-                grid_arr = m_data.get("grid", [])
-                home_arr = m_data.get("homeload", [])
-                ess_arr = m_data.get("essentialLoad", [])
-                bat_arr = m_data.get("bat", [])
-                batf_arr = m_data.get("batF", [])
-
                 for day in range(1, last_day + 1):
                     d_str = f"{year}-{month:02d}-{day:02d}"
-                    idx = day - 1
                     fetched_count += 1
 
-                    # Ngày hôm nay hoặc 3 ngày gần nhất luôn lấy getAllDayData để có chuỗi 5 phút & phát ngược
-                    is_recent = (today - dt.date(year, month, day)).days <= 2
-                    need_detail = (d_str == today_str) or is_recent or (d_str not in existing_map)
-
-                    if need_detail:
-                        try:
-                            detail = client.get_day_detail(d_str)
-                            act = self.db.upsert_daily_energy(dev_id, detail["summary"])
-                            if detail["points"]:
-                                self.db.upsert_history_points(dev_id, detail["points"])
-                            if act == "inserted":
-                                inserted_count += 1
-                            elif act == "updated":
-                                updated_count += 1
-                            continue
-                        except Exception:
-                            # Fallback dùng số liệu từ getMonthData nếu getAllDayData lỗi tạm thời
-                            pass
-
-                    pv_kwh = pv_arr[idx] if idx < len(pv_arr) else 0.0
-                    grid_kwh = grid_arr[idx] if idx < len(grid_arr) else 0.0
-                    home_kwh = home_arr[idx] if idx < len(home_arr) else 0.0
-                    ess_kwh = ess_arr[idx] if idx < len(ess_arr) else 0.0
-                    bat_c = bat_arr[idx] if idx < len(bat_arr) else 0.0
-                    bat_d = batf_arr[idx] if idx < len(batf_arr) else 0.0
-                    total_load = round(home_kwh + ess_kwh, 3)
-                    solar_used = round(max(0.0, total_load - grid_kwh - bat_d), 3)
-
-                    act = self.db.upsert_daily_energy(
-                        dev_id,
-                        {
-                            "date": d_str,
-                            "pv_kwh": pv_kwh,
-                            "grid_import_kwh": grid_kwh,
-                            "grid_export_kwh": existing_map.get(d_str, {}).get("grid_export_kwh", 0.0),
-                            "homeload_kwh": home_kwh,
-                            "essential_kwh": ess_kwh,
-                            "total_load_kwh": total_load,
-                            "solar_used_kwh": solar_used,
-                            "bat_charge_kwh": bat_c,
-                            "bat_discharge_kwh": bat_d,
-                            "source": "getMonthData",
-                        },
+                    is_recent = (today - dt.date(year, month, day)).days <= 1
+                    cached = existing_map.get(d_str)
+                    need_fetch = (
+                        (d_str == today_str)
+                        or is_recent
+                        or (cached is None)
+                        or (cached.get("source") == "getMonthData")
                     )
-                    if act == "inserted":
-                        inserted_count += 1
-                    elif act == "updated":
-                        updated_count += 1
+                    if not need_fetch:
+                        continue
+
+                    try:
+                        detail = client.get_day_detail(d_str)
+                        act = self.db.upsert_daily_energy(dev_id, detail["summary"])
+                        if detail["points"] and (d_str == today_str or is_recent):
+                            self.db.upsert_history_points(dev_id, detail["points"])
+                        if act == "inserted":
+                            inserted_count += 1
+                        elif act == "updated":
+                            updated_count += 1
+                    except Exception as exc:
+                        error_count += 1
+                        message += f"Lỗi {d_str}: {exc}; "
 
             self.recalculate_monthly_stats(dev_id)
             if error_count > 0:
