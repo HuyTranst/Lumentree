@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      const saved = localStorage.getItem("color-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch (e) {}
+  </script>
+  <title>Solar Energy Pro - Lumentree Hub</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Solar Energy Pro</h1>
+          <div class="sub" id="header-device-label">Thiết bị: H250521206 • OpenWrt Local Hub</div>
+        </div>
+      </div>
+
+      <div class="status-group">
+        <span class="pill" id="pill-mqtt"><span class="dot"></span> Đang kết nối...</span>
+        <span class="pill warn" id="pill-sync">Đồng bộ: Sẵn sàng</span>
+        <span class="pill" id="pill-time">--:--:--</span>
+      </div>
+    </header>
+
+    <!-- Banner cảnh báo đỏ khi có sự cố -->
+    <div class="alert-banner hidden" id="active-alert-banner" role="alert">
+      <div>
+        <strong id="alert-banner-title">CẢNH BÁO HỆ THỐNG</strong>
+        <div id="alert-banner-msg" style="font-size:0.86rem;margin-top:2px;"></div>
+      </div>
+      <button class="btn danger" id="btn-ack-alert" type="button">Đã kiểm tra</button>
+    </div>
+
+    <!-- TAB 1: TRANG CHỦ -->
+    <section id="tab-home" class="tab-panel active">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Sơ đồ dòng điện thời gian thực</h2>
+          <span class="sub" id="flow-updated-at">Chưa có dữ liệu MQTT</span>
+        </div>
+        <div class="flow-wrapper">
+          <svg class="flow-svg" viewBox="0 0 760 320" aria-label="Sơ đồ dòng năng lượng">
+            <!-- Đường nền -->
+            <path class="flow-line-bg" d="M 150 80 L 340 160" />
+            <path class="flow-line-bg" d="M 420 160 L 610 80" />
+            <path class="flow-line-bg" d="M 420 160 L 610 245" />
+            <path class="flow-line-bg" d="M 150 245 L 340 160" />
+
+            <!-- Đường chuyển động -->
+            <path id="line-pv" class="flow-line" stroke="#eab308" d="M 150 80 L 340 160" />
+            <path id="line-load" class="flow-line" stroke="#16a34a" d="M 420 160 L 610 80" />
+            <path id="line-grid" class="flow-line" stroke="#f97316" d="M 610 245 L 420 160" />
+            <path id="line-bat" class="flow-line" stroke="#2563eb" d="M 340 160 L 150 245" />
+
+            <!-- Mặt trời & Tấm pin -->
+            <g transform="translate(45, 25)">
+              <rect x="0" y="0" width="135" height="92" rx="16" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+              <circle cx="30" cy="30" r="12" fill="#facc15"/>
+              <rect x="18" y="48" width="32" height="22" rx="4" fill="#1d4ed8" opacity="0.85"/>
+              <text x="60" y="34" font-size="12" font-weight="700" fill="var(--text-muted)">NLMT (PV)</text>
+              <text id="svg-pv-w" x="60" y="58" font-size="18" font-weight="800" fill="#d97706">0 W</text>
+              <text id="svg-pv-v" x="60" y="76" font-size="11" fill="var(--text-muted)">-- V</text>
+            </g>
+
+            <!-- Biến tần Lumentree ở giữa -->
+            <g transform="translate(315, 112)">
+              <rect x="0" y="0" width="130" height="96" rx="18" fill="#2563eb" opacity="0.12" stroke="#2563eb" stroke-width="2"/>
+              <text x="65" y="30" text-anchor="middle" font-size="12" font-weight="800" fill="#2563eb">LUMENTREE</text>
+              <text id="svg-inv-status" x="65" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">Đang chờ</text>
+              <text id="svg-inv-temp" x="65" y="72" text-anchor="middle" font-size="11" fill="var(--text-muted)">-- °C • -- Hz</text>
+            </g>
+
+            <!-- Ngôi nhà (Tải tiêu thụ) -->
+            <g transform="translate(580, 25)">
+              <rect x="0" y="0" width="135" height="92" rx="16" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+              <path d="M22 42 L36 28 L50 42 V58 H22 Z" fill="#16a34a" opacity="0.85"/>
+              <text x="60" y="34" font-size="12" font-weight="700" fill="var(--text-muted)">TẢI NHÀ</text>
+              <text id="svg-load-w" x="60" y="58" font-size="18" font-weight="800" fill="#16a34a">0 W</text>
+              <text id="svg-load-ac" x="60" y="76" font-size="11" fill="var(--text-muted)">-- V</text>
+            </g>
+
+            <!-- Pin lưu trữ -->
+            <g transform="translate(45, 200)">
+              <rect x="0" y="0" width="135" height="92" rx="16" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+              <rect x="18" y="30" width="24" height="38" rx="4" fill="none" stroke="#2563eb" stroke-width="2.2"/>
+              <rect x="24" y="25" width="12" height="5" rx="1.5" fill="#2563eb"/>
+              <text x="54" y="34" font-size="12" font-weight="700" fill="var(--text-muted)">PIN LƯU TRỮ</text>
+              <text id="svg-bat-w" x="54" y="58" font-size="17" font-weight="800" fill="#2563eb">0 W</text>
+              <text id="svg-bat-soc" x="54" y="76" font-size="11" fill="var(--text-muted)">-- % • -- V</text>
+            </g>
+
+            <!-- Lưới điện EVN -->
+            <g transform="translate(580, 200)">
+              <rect x="0" y="0" width="135" height="92" rx="16" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+              <path d="M32 24 L22 64 M32 24 L42 64 M24 40 H40 M22 52 H42" stroke="#f97316" stroke-width="2.4" fill="none"/>
+              <text x="54" y="34" font-size="12" font-weight="700" fill="var(--text-muted)">LƯỚI EVN</text>
+              <text id="svg-grid-w" x="54" y="58" font-size="17" font-weight="800" fill="#f97316">0 W</text>
+              <text id="svg-grid-st" x="54" y="76" font-size="11" fill="var(--text-muted)">-- V</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Thẻ thông số hôm nay & realtime -->
+      <div class="grid-metrics">
+        <div class="metric-card">
+          <div class="metric-label">Sản lượng PV hôm nay <span>☀️</span></div>
+          <div class="metric-val c-pv" id="m-today-pv">0.0 kWh</div>
+          <div class="metric-sub" id="m-rt-pv">Công suất PV: 0 W</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Tiêu thụ hôm nay <span>🏠</span></div>
+          <div class="metric-val c-load" id="m-today-load">0.0 kWh</div>
+          <div class="metric-sub" id="m-rt-load">Công suất tải: 0 W</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Mua EVN hôm nay <span>⚡</span></div>
+          <div class="metric-val c-grid" id="m-today-grid">0.0 kWh</div>
+          <div class="metric-sub" id="m-rt-grid">Lưới: 0 W • Phát: 0.0 kWh</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Pin &amp; Biến tần <span>🔋</span></div>
+          <div class="metric-val c-bat" id="m-bat-soc">0%</div>
+          <div class="metric-sub" id="m-inv-detail">Nhiệt độ: -- °C • AC: -- V</div>
+        </div>
+      </div>
+
+      <!-- Biểu đồ công suất trong ngày -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Biểu đồ công suất hôm nay (5 phút/điểm)</h2>
+          <span class="sub">Vàng: PV • Xanh lá: Tải • Cam: Lưới EVN</span>
+        </div>
+        <div class="chart-box" id="chart-today-power"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DỮ LIỆU -->
+    <section id="tab-data" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Lịch sử &amp; So sánh sản lượng</h2>
+          <div class="btn-row" style="margin-top:0;">
+            <select id="data-range-select" style="width:auto;">
+              <option value="1">Tháng hiện tại</option>
+              <option value="3" selected>3 tháng gần nhất</option>
+              <option value="6">6 tháng gần nhất</option>
+              <option value="12">12 tháng gần nhất</option>
+            </select>
+            <button class="btn secondary" id="btn-sync-now" type="button">Đồng bộ ngay</button>
+          </div>
+        </div>
+        <div class="chart-box" id="chart-months-bar"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Chi tiết công suất theo ngày</h2>
+          <div class="btn-row" style="margin-top:0;">
+            <input type="date" id="day-picker" style="width:auto;" />
+            <button class="btn secondary" id="btn-load-day" type="button">Xem ngày</button>
+          </div>
+        </div>
+        <div class="chart-box" id="chart-selected-day"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Bảng thống kê theo tháng</h2>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="Bảng thống kê theo tháng">
+          <table>
+            <thead>
+              <tr>
+                <th>Tháng</th>
+                <th class="num">NLMT sản xuất (kWh)</th>
+                <th class="num">NLMT tự dùng (kWh)</th>
+                <th class="num">Mua EVN (kWh)</th>
+                <th class="num">Phát lưới (kWh)</th>
+                <th class="num">Tổng tiêu thụ (kWh)</th>
+                <th class="num">Sạc / Xả pin (kWh)</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-months-data"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TÍNH TOÁN -->
+    <section id="tab-calc" class="tab-panel">
+      <div class="grid-metrics">
+        <div class="metric-card">
+          <div class="metric-label">Nếu không có NLMT</div>
+          <div class="metric-val" id="calc-baseline">0 đ</div>
+          <div class="metric-sub">Tính theo bậc thang EVN</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Thực tế trả EVN</div>
+          <div class="metric-val c-grid" id="calc-evn">0 đ</div>
+          <div class="metric-sub">Gồm VAT cấu hình</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Tiết kiệm (bậc thang)</div>
+          <div class="metric-val c-load" id="calc-savings">0 đ</div>
+          <div class="metric-sub" id="calc-savings-custom">Đơn giá tùy chỉnh: 0 đ</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Tổng tiết kiệm tích lũy</div>
+          <div class="metric-val c-bat" id="calc-lifetime">0 đ</div>
+          <div class="metric-sub">Toàn bộ dữ liệu trong HUB</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">So sánh tiền điện &amp; tiết kiệm từng tháng</h2>
+          <div class="btn-row" style="margin-top:0;">
+            <label for="calc-custom-price" style="font-size:0.82rem;color:var(--text-muted);">Đơn giá tùy chỉnh (đ/kWh):</label>
+            <input type="number" id="calc-custom-price" value="2500" style="width:120px;" />
+            <button class="btn secondary" id="btn-recalc-evn" type="button">Tính lại</button>
+          </div>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="Bảng tính tiền điện EVN">
+          <table>
+            <thead>
+              <tr>
+                <th>Tháng</th>
+                <th class="num">PV (kWh)</th>
+                <th class="num">Tự dùng (kWh)</th>
+                <th class="num">Mua EVN (kWh)</th>
+                <th class="num">Không NLMT (VNĐ)</th>
+                <th class="num">Phải trả EVN (VNĐ)</th>
+                <th class="num">Tiết kiệm (VNĐ)</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-calc-months"></tbody>
+          </table>
+        </div>
+        <p class="sub" style="margin-top:10px;font-size:0.8rem;">
+          Lưu ý: Tiền tiết kiệm được tính từ phần điện NLMT tự tiêu thụ giúp giảm sản lượng mua EVN ở các bậc thang cao. Điện phát ngược lên lưới (nếu có) được tách riêng và không mặc định cộng doanh thu thanh toán từ EVN.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Chi tiết bậc thang EVN tháng gần nhất</h2>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="Chi tiết bậc thang EVN">
+          <table>
+            <thead>
+              <tr>
+                <th>Bậc thang</th>
+                <th class="num">Sản lượng (kWh)</th>
+                <th class="num">Đơn giá (đ/kWh)</th>
+                <th class="num">Thành tiền (VNĐ)</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-evn-breakdown"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: CÀI ĐẶT -->
+    <section id="tab-settings" class="tab-panel">
+      <!-- Thiết bị & HUB -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Thiết bị Lumentree &amp; Cấu hình HUB</h2>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="set-device-id">Device ID Lumentree</label>
+            <input type="text" id="set-device-id" placeholder="H250521206" />
+          </div>
+          <div class="field">
+            <label for="set-system-kw">Công suất hệ thống (kW)</label>
+            <input type="number" step="0.1" id="set-system-kw" />
+          </div>
+          <div class="field">
+            <label for="set-poll-sec">Chu kỳ cập nhật MQTT (giây)</label>
+            <input type="number" min="3" max="60" id="set-poll-sec" />
+          </div>
+          <div class="field">
+            <label for="set-theme">Giao diện (Sáng / Tối)</label>
+            <select id="set-theme">
+              <option value="light">Sáng (Solar Light)</option>
+              <option value="dark">Tối (Solar Dark)</option>
+              <option value="system">Theo hệ thống</option>
+            </select>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btn-save-general" type="button">Lưu cấu hình thiết bị</button>
+        </div>
+      </div>
+
+      <!-- CẢNH BÁO HỆ THỐNG (Cloud ntfy) -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">CẢNH BÁO HỆ THỐNG (Cloud ntfy)</h2>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="set-ntfy-url">Server URL</label>
+            <input type="text" id="set-ntfy-url" placeholder="https://ntfy.sh" />
+          </div>
+          <div class="field">
+            <label for="set-ntfy-topic">Topic</label>
+            <input type="text" id="set-ntfy-topic" placeholder="lumentree-nha-toi-123" />
+          </div>
+          <div class="field">
+            <label for="set-ntfy-token">Access Token (nếu có)</label>
+            <input type="password" id="set-ntfy-token" placeholder="Tùy chọn" />
+          </div>
+          <div class="field">
+            <label for="set-ntfy-prio">Mức độ ưu tiên</label>
+            <select id="set-ntfy-prio">
+              <option value="default">Mặc định</option>
+              <option value="high">Cao (High)</option>
+              <option value="urgent">Khẩn cấp (Urgent)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="set-pv-thresh">Ngưỡng PV cảnh báo (W)</label>
+            <input type="number" min="0" id="set-pv-thresh" />
+          </div>
+          <div class="field">
+            <label for="set-temp-max">Ngưỡng nhiệt độ cao (°C)</label>
+            <input type="number" min="40" max="120" id="set-temp-max" />
+          </div>
+        </div>
+        <div class="form-grid" style="margin-top:12px;">
+          <label class="switch-row">
+            <span>Bật gửi thông báo Cloud ntfy</span>
+            <input type="checkbox" id="set-ntfy-enabled" />
+          </label>
+          <label class="switch-row">
+            <span>Cảnh báo PV = 0 (07:00–17:00, 10 lần x 3p)</span>
+            <input type="checkbox" id="set-pv-alert" />
+          </label>
+          <label class="switch-row">
+            <span>Cảnh báo mất kết nối biến tần</span>
+            <input type="checkbox" id="set-disc-alert" />
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="btn-save-ntfy" type="button">Lưu cấu hình cảnh báo</button>
+          <button class="btn secondary" id="btn-test-ntfy" type="button">Gửi tin nhắn thử nghiệm</button>
+        </div>
+      </div>
+
+      <!-- Biểu giá EVN -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Cấu hình biểu giá điện EVN</h2>
+          <div class="btn-row" style="margin-top:0;">
+            <label for="set-vat" style="font-size:0.82rem;color:var(--text-muted);">VAT (%):</label>
+            <input type="number" step="0.5" id="set-vat" style="width:90px;" />
+          </div>
+        </div>
+        <div id="evn-tiers-editor" class="form-grid"></div>
+        <div class="btn-row">
+          <button class="btn" id="btn-save-evn" type="button">Lưu biểu giá EVN</button>
+        </div>
+      </div>
+
+      <!-- Trạng thái HUB, Database, Sync & Lịch sử cảnh báo -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Trạng thái HUB, Database &amp; Đồng bộ</h2>
+        </div>
+        <div id="hub-health-info" class="sub" style="margin-bottom:12px;">Đang tải...</div>
+        <div class="btn-row" style="margin-bottom:14px;">
+          <button class="btn secondary" id="btn-vacuum-db" type="button">Tối ưu Database (VACUUM)</button>
+          <button class="btn secondary" id="btn-refresh-logs" type="button">Làm mới nhật ký</button>
+        </div>
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="Nhật ký đồng bộ và cảnh báo">
+          <table>
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>Loại</th>
+                <th>Trạng thái</th>
+                <th>Chi tiết</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-logs"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- FLOATING DOCK 4 NÚT -->
+  <nav class="floating-dock-wrap" aria-label="Điều hướng chính">
+    <div class="floating-dock" role="tablist">
+      <button class="dock-btn active" data-tab="tab-home" role="tab" aria-selected="true" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+        </svg>
+        <span>Trang Chủ</span>
+      </button>
+      <button class="dock-btn" data-tab="tab-data" role="tab" aria-selected="false" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="12" y="6" width="3" height="11" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/>
+        </svg>
+        <span>Dữ Liệu</span>
+      </button>
+      <button class="dock-btn" data-tab="tab-calc" role="tab" aria-selected="false" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M14 10h2M8 14h2M14 14h2M8 18h2M14 18h2"/>
+        </svg>
+        <span>Tính Toán</span>
+      </button>
+      <button class="dock-btn" data-tab="tab-settings" role="tab" aria-selected="false" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .69.4 1.31 1.02 1.6.15.07.31.11.48.11H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+        <span>Cài Đặt</span>
+      </button>
+    </div>
+  </nav>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+name: LumentreeSolar
+options:
+  bundleIdPrefix: com.huytranst
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  LumentreeSolar:
+    type: application
+    platform: iOS
+    sources:
+      - path: LumentreeSolar
+    info:
+      path: LumentreeSolar/Info.plist
+      properties:
+        CFBundleDisplayName: Solar Energy Pro
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: "Ứng dụng cần quyền truy cập mạng LAN để kết nối với Lumentree Solar Energy Hub trên OpenWrt."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.huytranst.lumentreesolar
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""

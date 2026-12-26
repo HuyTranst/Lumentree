@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.db
+*.db-wal
+*.db-shm
+hub/logs/*.log*
+hub/database/*.db*
+ios/build/
+ios/Payload/
+ios/*.ipa
+ios/LumentreeSolar.xcodeproj/
+.DS_Store

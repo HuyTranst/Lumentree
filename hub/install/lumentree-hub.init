@@ -1,0 +1,23 @@
+#!/bin/sh /etc/rc.common
+# OpenWrt procd init script cho Lumentree Solar Energy Hub
+
+START=95
+STOP=10
+USE_PROCD=1
+
+PROG="/usr/bin/python3"
+APP_DIR="/opt/lumentree-hub/hub"
+DATA_DIR="/opt/lumentree-hub/hub"
+
+start_service() {
+    procd_open_instance
+    procd_set_param command "$PROG" "$APP_DIR/main.py"
+    procd_set_param env LUMENTREE_DATA_DIR="$DATA_DIR" PYTHONUNBUFFERED=1
+    procd_set_param respawn ${respawn_threshold:-3600} ${respawn_timeout:-10} ${respawn_retry:-5}
+    procd_set_param stdout 1
+    procd_set_param stderr 1
+    # Giới hạn nhẹ tài nguyên để không ảnh hưởng chức năng định tuyến của router
+    procd_set_param limits as="268435456 268435456"
+    procd_set_param oom_score_adj 300
+    procd_close_instance
+}
