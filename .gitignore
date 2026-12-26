@@ -9,4 +9,7 @@ ios/build/
 ios/Payload/
 ios/*.ipa
 ios/LumentreeSolar.xcodeproj/
+hub-go/lumentree-hub-mipsle
+hub-go/web/
+backups/
 .DS_Store
