@@ -34,6 +34,13 @@ struct DataView: View {
                     .buttonStyle(.bordered)
                 }
 
+                if !store.syncStatusText.isEmpty {
+                    Text(store.syncStatusText)
+                        .font(.caption)
+                        .foregroundColor(store.syncStatusText.hasPrefix("Lỗi") ? .red : .secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 if !months.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Sản lượng & Tiêu thụ theo tháng (kWh)")

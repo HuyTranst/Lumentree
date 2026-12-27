@@ -68,9 +68,10 @@ struct HomeView: View {
                         Text("Sơ đồ dòng điện thời gian thực")
                             .font(.headline)
                         Spacer()
-                        Text(store.realtime.updatedAt ?? "--:--:--")
+                        Text(store.realtime.updatedAt ?? (store.mqttError ?? "Đang chờ MQTT..."))
                             .font(.caption)
-                            .foregroundColor(.secondary)
+                            .foregroundColor(store.mqttError != nil && !store.mqttConnected ? .orange : .secondary)
+                            .lineLimit(1)
                     }
                     PowerFlowView(data: store.realtime, isConnected: store.mqttConnected)
                 }

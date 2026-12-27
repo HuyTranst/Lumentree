@@ -23,6 +23,7 @@ final class SolarStore: ObservableObject {
     @Published var dayPointsMap: [String: [PowerPoint]] = [:]
     @Published var alerts: [AlertLog] = []
     @Published var isSyncing = false
+    @Published var syncStatusText: String = ""
     @Published var lastSyncAt: String?
     @Published var toastMessage: String?
 
@@ -128,6 +129,7 @@ final class SolarStore: ObservableObject {
     func syncLast3Months(forceAll: Bool = false) async {
         guard !isSyncing else { return }
         isSyncing = true
+        syncStatusText = "Đang xác thực Lumentree..."
         defer { isSyncing = false }
 
         do {
@@ -165,31 +167,52 @@ final class SolarStore: ObservableObject {
                 }
             }
 
+            let totalToFetch = dates.count
+            var doneCount = 0
+            var successCount = 0
+            var lastErrMsg: String?
+
             let sn = deviceInfo.deviceSN
             let tok = token
             let apiRef = api
+            syncStatusText = "Đang tải 0/\(totalToFetch) ngày..."
 
-            await withTaskGroup(of: (String, DailyEnergy?, [PowerPoint]?).self) { group in
+            await withTaskGroup(of: (String, DailyEnergy?, [PowerPoint]?, String?).self) { group in
                 var iterator = dates.makeIterator()
-                for _ in 0..<4 {
+                func addNext() {
                     if let dStr = iterator.next() {
                         group.addTask {
-                            let res = try? await apiRef.fetchDayDetail(deviceSN: sn, token: tok, dateStr: dStr)
-                            return (dStr, res?.0, res?.1)
+                            do {
+                                let res = try await apiRef.fetchDayDetail(deviceSN: sn, token: tok, dateStr: dStr)
+                                return (dStr, res.0, res.1, nil)
+                            } catch {
+                                // Thử lại 1 lần nếu lỗi mạng tạm thời
+                                do {
+                                    let res = try await apiRef.fetchDayDetail(deviceSN: sn, token: tok, dateStr: dStr)
+                                    return (dStr, res.0, res.1, nil)
+                                } catch {
+                                    return (dStr, nil, nil, error.localizedDescription)
+                                }
+                            }
                         }
                     }
                 }
-                while let (dStr, sum, pts) = await group.next() {
-                    if let sum { dailyMap[dStr] = sum }
+
+                for _ in 0..<4 { addNext() }
+
+                while let (dStr, sum, pts, errMsg) = await group.next() {
+                    doneCount += 1
+                    if let sum {
+                        dailyMap[dStr] = sum
+                        successCount += 1
+                    } else if let errMsg {
+                        lastErrMsg = errMsg
+                    }
                     if let pts, !pts.isEmpty, (dStr == tStr || dailyMap.count < 5) {
                         dayPointsMap[dStr] = pts
                     }
-                    if let nextDate = iterator.next() {
-                        group.addTask {
-                            let res = try? await apiRef.fetchDayDetail(deviceSN: sn, token: tok, dateStr: nextDate)
-                            return (nextDate, res?.0, res?.1)
-                        }
-                    }
+                    syncStatusText = "Đang tải \(doneCount)/\(totalToFetch) ngày..."
+                    addNext()
                 }
             }
 
@@ -198,9 +221,19 @@ final class SolarStore: ObservableObject {
             tsFmt.timeZone = tz
             lastSyncAt = tsFmt.string(from: Date())
             saveToDisk()
-            showToast("Đã đồng bộ dữ liệu 3 tháng")
+
+            if totalToFetch > 0 && successCount == 0 {
+                let msg = "Lỗi đồng bộ: \(lastErrMsg ?? "Không nhận được dữ liệu")"
+                syncStatusText = msg
+                showToast(msg)
+            } else {
+                syncStatusText = "Đã đồng bộ \(successCount)/\(totalToFetch) ngày lúc \(lastSyncAt ?? "")"
+                showToast("Đồng bộ thành công \(successCount) ngày")
+            }
         } catch {
-            showToast("Lỗi đồng bộ: \(error.localizedDescription)")
+            let msg = "Lỗi xác thực: \(error.localizedDescription)"
+            syncStatusText = msg
+            showToast(msg)
         }
     }
 
