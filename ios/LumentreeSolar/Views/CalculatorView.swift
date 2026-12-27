@@ -1,10 +1,16 @@
 import SwiftUI
 
 struct CalculatorView: View {
-    @ObservedObject var hub: HubClient
+    @ObservedObject var store: SolarStore
     @State private var customPriceText: String = "2500"
 
     var body: some View {
+        let months = store.monthlyEconomics(range: 12)
+        let totalBaseline = months.reduce(0) { $0 + $1.baselineBillVnd }
+        let totalEvn = months.reduce(0) { $0 + $1.evnBill.totalVnd }
+        let totalSavings = months.reduce(0) { $0 + $1.savingsVnd }
+        let totalCustom = months.reduce(0) { $0 + $1.customSavingsVnd }
+
         ScrollView {
             VStack(spacing: 14) {
                 HStack {
@@ -13,89 +19,84 @@ struct CalculatorView: View {
                     Spacer()
                 }
 
-                if let analytics = hub.evnAnalytics {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        SummaryCard(title: "Nếu không có NLMT", val: formatVND(analytics.totals.baseline_bill_vnd), color: .primary)
-                        SummaryCard(title: "Thực tế trả EVN", val: formatVND(analytics.totals.evn_bill_vnd), color: .orange)
-                        SummaryCard(title: "Tiết kiệm (bậc thang)", val: formatVND(analytics.totals.savings_vnd), color: .green)
-                        SummaryCard(title: "Tổng tích lũy HUB", val: formatVND(analytics.lifetime_savings_vnd), color: .blue)
-                    }
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    SummaryCard(title: "Nếu không có NLMT", val: formatVND(totalBaseline), color: .primary)
+                    SummaryCard(title: "Thực tế trả EVN", val: formatVND(totalEvn), color: .orange)
+                    SummaryCard(title: "Tiết kiệm (bậc thang)", val: formatVND(totalSavings), color: .green)
+                    SummaryCard(title: "Theo đơn giá tùy chỉnh", val: formatVND(totalCustom), color: .blue)
+                }
 
-                    // Tùy chỉnh đơn giá
-                    HStack {
-                        Text("Đơn giá tùy chỉnh (đ/kWh):")
-                            .font(.subheadline)
-                        TextField("2500", text: $customPriceText)
-                            .keyboardType(.numberPad)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 90)
-                        Button("Tính lại") {
-                            let p = Int(customPriceText) ?? 2500
-                            Task { await hub.fetchAnalytics(customPrice: p) }
+                HStack {
+                    Text("Đơn giá (đ/kWh):")
+                        .font(.subheadline)
+                    TextField("2500", text: $customPriceText)
+                        .keyboardType(.numberPad)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 90)
+                    Button("Tính lại") {
+                        hideKeyboard()
+                        if let val = Double(customPriceText) {
+                            store.settings.customUnitPriceVnd = val
+                            store.saveSettingsAndReconnect()
                         }
-                        .buttonStyle(.borderedProminent)
                     }
-                    .padding(12)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(12)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
 
-                    // Bảng chi tiết từng tháng
-                    ForEach(analytics.months) { m in
-                        VStack(alignment: .leading, spacing: 6) {
+                ForEach(months) { m in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Tháng \(m.yearMonth)")
+                                .font(.headline)
+                            Spacer()
+                            Text("Tiết kiệm \(formatVND(m.savingsVnd))")
+                                .font(.subheadline.bold())
+                                .foregroundColor(.green)
+                        }
+                        HStack {
+                            Text("Không NLMT: \(formatVND(m.baselineBillVnd))")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Text("Trả EVN: \(formatVND(m.evnBill.totalVnd))")
+                                .font(.caption.bold())
+                                .foregroundColor(.orange)
+                        }
+                    }
+                    .padding(14)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                }
+
+                if let latest = months.last, !latest.evnBill.breakdown.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Chi tiết bậc thang EVN (\(latest.yearMonth))")
+                            .font(.headline)
+                        ForEach(latest.evnBill.breakdown) { tier in
                             HStack {
-                                Text("Tháng \(m.year_month)")
-                                    .font(.headline)
+                                Text(tier.tierName).font(.caption)
                                 Spacer()
-                                Text("Tiết kiệm \(formatVND(m.savings_vnd ?? 0))")
-                                    .font(.subheadline.bold())
-                                    .foregroundColor(.green)
-                            }
-                            HStack {
-                                Text("Không NLMT: \(formatVND(m.baseline_bill_vnd ?? 0))")
+                                Text("\(String(format: "%.1f", tier.kwh)) kWh")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
-                                Spacer()
-                                Text("Trả EVN: \(formatVND(m.evn_bill?.total_vnd ?? 0))")
+                                Text(formatVND(tier.amountVnd))
                                     .font(.caption.bold())
-                                    .foregroundColor(.orange)
+                                    .frame(width: 90, alignment: .trailing)
                             }
                         }
-                        .padding(14)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
                     }
-
-                    // Bậc thang tháng gần nhất
-                    if let latest = analytics.months.last, let breakdown = latest.evn_bill?.breakdown, !breakdown.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Chi tiết bậc thang EVN (\(latest.year_month))")
-                                .font(.headline)
-                            ForEach(breakdown) { tier in
-                                HStack {
-                                    Text(tier.tier_name)
-                                        .font(.caption)
-                                    Spacer()
-                                    Text("\(String(format: "%.1f", tier.kwh)) kWh")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    Text(formatVND(tier.amount_vnd))
-                                        .font(.caption.bold())
-                                        .frame(width: 90, alignment: .trailing)
-                                }
-                            }
-                        }
-                        .padding(14)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-                    }
-                } else {
-                    ProgressView("Đang tải dữ liệu tính toán...")
-                        .padding(.top, 40)
+                    .padding(14)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
                 }
             }
             .padding(.horizontal)
             .padding(.bottom, 100)
         }
-        .task {
-            let p = Int(customPriceText) ?? 2500
-            await hub.fetchAnalytics(customPrice: p)
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDismissToolbar()
+        .onAppear {
+            customPriceText = "\(Int(store.settings.customUnitPriceVnd))"
         }
     }
 }
@@ -107,12 +108,8 @@ private struct SummaryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption)
-                .foregroundColor(.secondary)
-            Text(val)
-                .font(.headline.bold())
-                .foregroundColor(color)
+            Text(title).font(.caption).foregroundColor(.secondary)
+            Text(val).font(.headline.bold()).foregroundColor(color)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)

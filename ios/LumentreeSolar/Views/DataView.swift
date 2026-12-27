@@ -2,10 +2,12 @@ import SwiftUI
 import Charts
 
 struct DataView: View {
-    @ObservedObject var hub: HubClient
+    @ObservedObject var store: SolarStore
     @State private var selectedRange: Int = 3
 
     var body: some View {
+        let months = store.monthlyEconomics(range: selectedRange)
+
         ScrollView {
             VStack(spacing: 14) {
                 HStack {
@@ -19,44 +21,35 @@ struct DataView: View {
                         Text("12 tháng").tag(12)
                     }
                     .pickerStyle(.menu)
-                    .onChange(of: selectedRange) { newVal in
-                        Task { await hub.fetchHistory(range: newVal) }
-                    }
 
                     Button {
-                        Task { await hub.triggerSync() }
+                        Task { await store.syncLast3Months(forceAll: true) }
                     } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
+                        if store.isSyncing {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
                     }
                     .buttonStyle(.bordered)
                 }
 
-                // Biểu đồ cột so sánh tháng
-                if !hub.monthsData.isEmpty {
+                if !months.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Sản lượng & Tiêu thụ theo tháng (kWh)")
                             .font(.headline)
-                        Chart(hub.monthsData) { m in
-                            BarMark(
-                                x: .value("Tháng", m.year_month),
-                                y: .value("PV", m.pv_kwh)
-                            )
-                            .foregroundStyle(.yellow)
-                            .position(by: .value("Loại", "PV"))
+                        Chart(months) { m in
+                            BarMark(x: .value("Tháng", m.yearMonth), y: .value("PV", m.pvKwh))
+                                .foregroundStyle(.yellow)
+                                .position(by: .value("Loại", "PV"))
 
-                            BarMark(
-                                x: .value("Tháng", m.year_month),
-                                y: .value("Tiêu thụ", m.total_load_kwh)
-                            )
-                            .foregroundStyle(.green)
-                            .position(by: .value("Loại", "Tiêu thụ"))
+                            BarMark(x: .value("Tháng", m.yearMonth), y: .value("Tiêu thụ", m.totalLoadKwh))
+                                .foregroundStyle(.green)
+                                .position(by: .value("Loại", "Tiêu thụ"))
 
-                            BarMark(
-                                x: .value("Tháng", m.year_month),
-                                y: .value("EVN", m.grid_import_kwh)
-                            )
-                            .foregroundStyle(.orange)
-                            .position(by: .value("Loại", "EVN"))
+                            BarMark(x: .value("Tháng", m.yearMonth), y: .value("EVN", m.gridImportKwh))
+                                .foregroundStyle(.orange)
+                                .position(by: .value("Loại", "EVN"))
                         }
                         .frame(height: 220)
                     }
@@ -64,23 +57,22 @@ struct DataView: View {
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
                 }
 
-                // Danh sách chi tiết từng tháng
-                ForEach(hub.monthsData) { m in
+                ForEach(months) { m in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("Tháng \(m.year_month)")
+                            Text("Tháng \(m.yearMonth)")
                                 .font(.headline)
                             Spacer()
-                            Text("Tiết kiệm: \(formatVND(m.savings_vnd ?? 0))")
+                            Text("Tiết kiệm: \(formatVND(m.savingsVnd))")
                                 .font(.caption.bold())
                                 .foregroundColor(.green)
                         }
                         Divider()
-                        GridRowText(label: "NLMT sản xuất", val: "\(String(format: "%.2f", m.pv_kwh)) kWh")
-                        GridRowText(label: "NLMT cấp cho tải", val: "\(String(format: "%.2f", m.solar_used_kwh)) kWh")
-                        GridRowText(label: "Mua từ EVN", val: "\(String(format: "%.2f", m.grid_import_kwh)) kWh")
-                        GridRowText(label: "Phát ngược lưới", val: "\(String(format: "%.2f", m.grid_export_kwh)) kWh")
-                        GridRowText(label: "Tổng tiêu thụ", val: "\(String(format: "%.2f", m.total_load_kwh)) kWh")
+                        GridRowText(label: "NLMT sản xuất", val: "\(String(format: "%.2f", m.pvKwh)) kWh")
+                        GridRowText(label: "NLMT cấp cho tải", val: "\(String(format: "%.2f", m.solarUsedKwh)) kWh")
+                        GridRowText(label: "Mua từ EVN", val: "\(String(format: "%.2f", m.gridImportKwh)) kWh")
+                        GridRowText(label: "Phát ngược lưới", val: "\(String(format: "%.2f", m.gridExportKwh)) kWh")
+                        GridRowText(label: "Tổng tiêu thụ", val: "\(String(format: "%.2f", m.totalLoadKwh)) kWh")
                     }
                     .padding(14)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
@@ -88,9 +80,6 @@ struct DataView: View {
             }
             .padding(.horizontal)
             .padding(.bottom, 100)
-        }
-        .task {
-            await hub.fetchHistory(range: selectedRange)
         }
     }
 }

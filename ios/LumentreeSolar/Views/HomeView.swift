@@ -2,65 +2,47 @@ import SwiftUI
 import Charts
 
 struct HomeView: View {
-    @ObservedObject var hub: HubClient
+    @ObservedObject var store: SolarStore
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                // Header trạng thái
+                // Header
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Solar Energy Pro")
                             .font(.title2.bold())
-                        Text("Thiết bị: \(hub.dashboard?.device?.device_id ?? "H250521206")")
+                        Text("Thiết bị: \(store.settings.deviceID) \(store.deviceInfo.deviceType.isEmpty ? "" : "• " + store.deviceInfo.deviceType)")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
                     Spacer()
                     Label(
-                        hub.isHubReachable ? (hub.dashboard?.realtime.connected == true ? "Online" : "Mất Inverter") : "Offline",
-                        systemImage: hub.isHubReachable ? "checkmark.circle.fill" : "wifi.slash"
+                        store.mqttConnected ? "Online" : "Đang kết nối",
+                        systemImage: store.mqttConnected ? "checkmark.circle.fill" : "antenna.radiowaves.left.and.right"
                     )
                     .font(.caption.bold())
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background((hub.isHubReachable && hub.dashboard?.realtime.connected == true ? Color.green : Color.red).opacity(0.15))
-                    .foregroundColor(hub.isHubReachable && hub.dashboard?.realtime.connected == true ? .green : .red)
+                    .background((store.mqttConnected ? Color.green : Color.orange).opacity(0.15))
+                    .foregroundColor(store.mqttConnected ? .green : .orange)
                     .clipShape(Capsule())
                 }
 
-                // Cảnh báo ngoài mạng LAN
-                if !hub.isHubReachable {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundColor(.orange)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Không kết nối được HUB (\(hub.hubIP):\(hub.hubPort))")
-                                .font(.caption.bold())
-                            Text("Đang hiển thị dữ liệu lưu gần nhất\(hub.dashboard?.realtime.data.updated_at.map { " lúc \($0)" } ?? "").")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                        }
-                        Spacer()
-                    }
-                    .padding(12)
-                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-                }
-
-                // Cảnh báo sự cố đỏ từ HUB
-                if let alerts = hub.dashboard?.alerts_active, let first = alerts.first {
+                // Cảnh báo chưa xử lý
+                if let first = store.alerts.first(where: { !$0.resolved }) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(first.title)
                                 .font(.subheadline.bold())
                                 .foregroundColor(.red)
-                            Text(first.message.components(separatedBy: "\n").prefix(2).joined(separator: " • "))
+                            Text(first.message)
                                 .font(.caption)
                                 .foregroundColor(.red.opacity(0.9))
                         }
                         Spacer()
                         Button("Đã xem") {
-                            Task { await hub.ackAlerts() }
+                            store.ackAlerts()
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.red)
@@ -73,48 +55,40 @@ struct HomeView: View {
                 // Sơ đồ dòng điện
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("Sơ đồ hệ thống điện")
+                        Text("Sơ đồ dòng điện thời gian thực")
                             .font(.headline)
                         Spacer()
-                        Text(hub.dashboard?.realtime.data.updated_at ?? "--:--:--")
+                        Text(store.realtime.updatedAt ?? "--:--:--")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
-                    PowerFlowView(
-                        data: hub.dashboard?.realtime.data,
-                        isConnected: hub.isHubReachable && (hub.dashboard?.realtime.connected ?? false)
-                    )
+                    PowerFlowView(data: store.realtime, isConnected: store.mqttConnected)
                 }
                 .padding(14)
                 .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
 
                 // Thẻ thông số hôm nay
-                let td = hub.dashboard?.today
-                let rt = hub.dashboard?.realtime.data
+                let td = store.todayEnergy
+                let rt = store.realtime
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    MetricBox(title: "Sản lượng PV", value: String(format: "%.2f kWh", td?.pv_kwh ?? 0), sub: "PV: \(Int(rt?.pv_power_w ?? 0)) W", color: .orange)
-                    MetricBox(title: "Tiêu thụ hôm nay", value: String(format: "%.2f kWh", td?.total_load_kwh ?? 0), sub: "Tải: \(Int(rt?.load_power_w ?? 0)) W", color: .green)
-                    MetricBox(title: "Mua từ EVN", value: String(format: "%.2f kWh", td?.grid_import_kwh ?? 0), sub: "Phát: \(String(format: "%.2f", td?.grid_export_kwh ?? 0)) kWh", color: .red)
-                    MetricBox(title: "Biến tần & Pin", value: rt?.battery_soc_pct != nil ? "\(Int(rt!.battery_soc_pct!))%" : "Không có pin", sub: "Nhiệt: \(rt?.device_temp_c.map { String(format: "%.1f°C", $0) } ?? "--")", color: .blue)
+                    MetricBox(title: "Sản lượng PV", value: String(format: "%.2f kWh", td.pvKwh), sub: "PV: \(Int(rt.pvPowerW ?? 0)) W", color: .orange)
+                    MetricBox(title: "Tiêu thụ hôm nay", value: String(format: "%.2f kWh", td.totalLoadKwh), sub: "Tải: \(Int(rt.loadPowerW ?? 0)) W", color: .green)
+                    MetricBox(title: "Mua từ EVN", value: String(format: "%.2f kWh", td.gridImportKwh), sub: "Phát: \(String(format: "%.2f", td.gridExportKwh)) kWh", color: .red)
+                    MetricBox(title: "Biến tần & Pin", value: rt.batterySocPct != nil ? "\(Int(rt.batterySocPct!))%" : "Không có pin", sub: "Nhiệt: \(rt.deviceTempC.map { String(format: "%.1f°C", $0) } ?? "--")", color: .blue)
                 }
 
                 // Biểu đồ công suất hôm nay
-                if let series = hub.dashboard?.today_series, !series.isEmpty {
+                let series = store.todaySeries
+                if !series.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Công suất hôm nay (W)")
+                        Text("Công suất hôm nay (5 phút/điểm)")
                             .font(.headline)
                         Chart(series.indices, id: \.self) { idx in
                             let p = series[idx]
-                            LineMark(
-                                x: .value("Thời gian", idx),
-                                y: .value("PV", p.pv_w)
-                            )
-                            .foregroundStyle(.yellow)
-                            LineMark(
-                                x: .value("Thời gian", idx),
-                                y: .value("Tải", p.load_w)
-                            )
-                            .foregroundStyle(.green)
+                            LineMark(x: .value("Thời gian", idx), y: .value("PV", p.pvW))
+                                .foregroundStyle(.yellow)
+                            LineMark(x: .value("Thời gian", idx), y: .value("Tải", p.loadW))
+                                .foregroundStyle(.green)
                         }
                         .frame(height: 180)
                     }
@@ -126,7 +100,7 @@ struct HomeView: View {
             .padding(.bottom, 100)
         }
         .refreshable {
-            await hub.refreshAll()
+            await store.refreshTodayOnly()
         }
     }
 }

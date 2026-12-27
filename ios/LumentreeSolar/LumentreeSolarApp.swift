@@ -2,11 +2,11 @@ import SwiftUI
 
 @main
 struct LumentreeSolarApp: App {
-    @StateObject private var hub = HubClient()
+    @StateObject private var store = SolarStore()
     @State private var selectedTab: AppTab = .home
 
     var colorSchemeOverride: ColorScheme? {
-        switch hub.appTheme {
+        switch store.settings.theme {
         case "light": return .light
         case "dark": return .dark
         default: return nil
@@ -19,13 +19,13 @@ struct LumentreeSolarApp: App {
                 Group {
                     switch selectedTab {
                     case .home:
-                        HomeView(hub: hub)
+                        HomeView(store: store)
                     case .data:
-                        DataView(hub: hub)
+                        DataView(store: store)
                     case .calc:
-                        CalculatorView(hub: hub)
+                        CalculatorView(store: store)
                     case .settings:
-                        SettingsView(hub: hub)
+                        SettingsView(store: store)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -35,7 +35,7 @@ struct LumentreeSolarApp: App {
                     .padding(.bottom, 8)
             }
             .overlay(alignment: .top) {
-                if let toast = hub.toastMessage {
+                if let toast = store.toastMessage {
                     Text(toast)
                         .font(.subheadline.bold())
                         .padding(.horizontal, 16)
@@ -43,12 +43,11 @@ struct LumentreeSolarApp: App {
                         .background(.ultraThickMaterial, in: Capsule())
                         .shadow(radius: 8)
                         .padding(.top, 12)
-                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
             .preferredColorScheme(colorSchemeOverride)
             .onAppear {
-                hub.startPolling()
+                store.start()
             }
         }
     }
