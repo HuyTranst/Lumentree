@@ -29,15 +29,15 @@ struct PowerFlowView: View {
                         )
                     )
 
-                // Dây dẫn & Hạt năng lượng chuyển động
+                // Dây dẫn & Hạt năng lượng chuyển động (thoáng rộng, không bị che)
                 Canvas { context, size in
                     let w = size.width
                     let h = size.height
                     let center = CGPoint(x: w / 2, y: h / 2)
-                    let pvPt = CGPoint(x: w * 0.22, y: h * 0.24)
-                    let loadPt = CGPoint(x: w * 0.78, y: h * 0.24)
-                    let batPt = CGPoint(x: w * 0.22, y: h * 0.76)
-                    let gridPt = CGPoint(x: w * 0.78, y: h * 0.76)
+                    let pvPt = CGPoint(x: w * 0.18, y: h * 0.18)
+                    let loadPt = CGPoint(x: w * 0.82, y: h * 0.18)
+                    let batPt = CGPoint(x: w * 0.18, y: h * 0.82)
+                    let gridPt = CGPoint(x: w * 0.82, y: h * 0.82)
 
                     func drawWire(from: CGPoint, to: CGPoint, color: Color, active: Bool, reverse: Bool = false) {
                         var path = Path()
@@ -117,9 +117,8 @@ private struct SolarPanelGraphicNode: View {
     let sunAngle: Angle
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                // Mặt trời xoay tia nắng
+        VStack(alignment: .center, spacing: 3) {
+            HStack(spacing: 4) {
                 ZStack {
                     Circle().fill(Color.yellow.opacity(0.25)).frame(width: 24, height: 24)
                     Image(systemName: "sun.max.fill")
@@ -127,7 +126,6 @@ private struct SolarPanelGraphicNode: View {
                         .foregroundColor(.orange)
                         .rotationEffect(sunAngle)
                 }
-                // Giàn tấm pin 3D vẽ vector
                 Canvas { ctx, size in
                     var panel = Path()
                     panel.move(to: CGPoint(x: 8, y: 2))
@@ -140,7 +138,7 @@ private struct SolarPanelGraphicNode: View {
                         startPoint: .zero,
                         endPoint: CGPoint(x: size.width, y: size.height)
                     ))
-                    ctx.stroke(panel, with: .color(Color.cyan.opacity(0.8)), lineWidth: 1.5)
+                    ctx.stroke(panel, with: .color(Color.cyan.opacity(0.85)), lineWidth: 1.5)
                     for i in 1...2 {
                         let y = (size.height / 3) * CGFloat(i)
                         var hLine = Path()
@@ -156,23 +154,16 @@ private struct SolarPanelGraphicNode: View {
                         ctx.stroke(vLine, with: .color(Color.blue.opacity(0.55)), lineWidth: 1)
                     }
                 }
-                .frame(width: 58, height: 34)
+                .frame(width: 56, height: 32)
             }
-            Text("NLMT (PV)")
-                .font(.system(size: 9.5, weight: .bold))
-                .foregroundColor(.secondary)
             Text("\(Int(powerW)) W")
-                .font(.system(size: 17, weight: .heavy))
+                .font(.system(size: 16, weight: .heavy))
                 .foregroundColor(.orange)
-            Text(volt.map { "PV1 \(Int($0))V" } ?? "-- V")
-                .font(.system(size: 10))
+            Text(volt.map { "PV • \(Int($0))V" } ?? "NLMT")
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundColor(.secondary)
         }
-        .padding(10)
-        .frame(width: 138, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.yellow.opacity(0.35), lineWidth: 1.2))
-        .shadow(color: .black.opacity(0.06), radius: 6, y: 3)
+        .padding(4)
     }
 }
 
@@ -181,8 +172,7 @@ private struct HouseGraphicNode: View {
     let acVolt: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            // Ngôi nhà Flat Pro vẽ vector
+        VStack(alignment: .center, spacing: 3) {
             Canvas { ctx, size in
                 var roof = Path()
                 roof.move(to: CGPoint(x: size.width / 2, y: 2))
@@ -204,21 +194,14 @@ private struct HouseGraphicNode: View {
             }
             .frame(width: 46, height: 36)
 
-            Text("TẢI NHÀ")
-                .font(.system(size: 9.5, weight: .bold))
-                .foregroundColor(.secondary)
             Text("\(Int(powerW)) W")
-                .font(.system(size: 17, weight: .heavy))
+                .font(.system(size: 16, weight: .heavy))
                 .foregroundColor(.green)
-            Text(acVolt.map { "AC \(Int($0))V" } ?? "-- V")
-                .font(.system(size: 10))
+            Text(acVolt.map { "Tải • \(Int($0))V" } ?? "Tải nhà")
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundColor(.secondary)
         }
-        .padding(10)
-        .frame(width: 138, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.green.opacity(0.35), lineWidth: 1.2))
-        .shadow(color: .black.opacity(0.06), radius: 6, y: 3)
+        .padding(4)
     }
 }
 
@@ -229,7 +212,7 @@ private struct BatteryGraphicNode: View {
 
     var body: some View {
         let pct = max(0, min(1, (soc ?? 0) / 100.0))
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .center, spacing: 3) {
             HStack(spacing: 4) {
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: 4)
@@ -244,21 +227,14 @@ private struct BatteryGraphicNode: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(.blue)
             }
-            Text("PIN LƯU TRỮ")
-                .font(.system(size: 9.5, weight: .bold))
-                .foregroundColor(.secondary)
             Text("\(Int(powerW)) W")
-                .font(.system(size: 16, weight: .heavy))
+                .font(.system(size: 15, weight: .heavy))
                 .foregroundColor(.blue)
-            Text(volt.map { String(format: "%.1f V", $0) } ?? "-- V")
-                .font(.system(size: 10))
+            Text(volt.map { String(format: "Pin • %.1fV", $0) } ?? "Pin")
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundColor(.secondary)
         }
-        .padding(10)
-        .frame(width: 138, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.blue.opacity(0.3), lineWidth: 1.2))
-        .shadow(color: .black.opacity(0.06), radius: 6, y: 3)
+        .padding(4)
     }
 }
 
@@ -267,8 +243,7 @@ private struct EvnTowerGraphicNode: View {
     let status: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            // Trụ điện EVN vẽ vector
+        VStack(alignment: .center, spacing: 3) {
             Canvas { ctx, size in
                 let cx = size.width / 2
                 var tower = Path()
@@ -288,22 +263,15 @@ private struct EvnTowerGraphicNode: View {
             }
             .frame(width: 40, height: 34)
 
-            Text("TRỤ ĐIỆN EVN")
-                .font(.system(size: 9.5, weight: .bold))
-                .foregroundColor(.secondary)
             Text("\(Int(abs(powerW))) W")
-                .font(.system(size: 16, weight: .heavy))
+                .font(.system(size: 15, weight: .heavy))
                 .foregroundColor(.orange)
             Text(status)
-                .font(.system(size: 10))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
         }
-        .padding(10)
-        .frame(width: 138, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.orange.opacity(0.35), lineWidth: 1.2))
-        .shadow(color: .black.opacity(0.06), radius: 6, y: 3)
+        .padding(4)
     }
 }
 
