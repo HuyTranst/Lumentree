@@ -7,18 +7,28 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                // Header
+                // Header Pro Gradient Banner
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Solar Energy Pro")
-                            .font(.title2.bold())
-                        Text("Thiết bị: \(store.settings.deviceID) \(store.deviceInfo.deviceType.isEmpty ? "" : "• " + store.deviceInfo.deviceType)")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                    HStack(spacing: 10) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(LinearGradient(colors: [.blue, .cyan], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 40, height: 40)
+                            Image(systemName: "sun.max.fill")
+                                .foregroundColor(.white)
+                                .font(.title3)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Solar Energy Pro")
+                                .font(.title3.bold())
+                            Text("\(store.settings.deviceID) \(store.deviceInfo.deviceType.isEmpty ? "" : "• " + store.deviceInfo.deviceType)")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
                     }
                     Spacer()
                     Label(
-                        store.mqttConnected ? "Online" : "Đang kết nối",
+                        store.mqttConnected ? "Online" : "Kết nối...",
                         systemImage: store.mqttConnected ? "checkmark.circle.fill" : "antenna.radiowaves.left.and.right"
                     )
                     .font(.caption.bold())
@@ -64,17 +74,18 @@ struct HomeView: View {
                     }
                     PowerFlowView(data: store.realtime, isConnected: store.mqttConnected)
                 }
-                .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                .padding(12)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+                .shadow(color: .black.opacity(0.04), radius: 8, y: 3)
 
                 // Thẻ thông số hôm nay
                 let td = store.todayEnergy
                 let rt = store.realtime
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    MetricBox(title: "Sản lượng PV", value: String(format: "%.2f kWh", td.pvKwh), sub: "PV: \(Int(rt.pvPowerW ?? 0)) W", color: .orange)
-                    MetricBox(title: "Tiêu thụ hôm nay", value: String(format: "%.2f kWh", td.totalLoadKwh), sub: "Tải: \(Int(rt.loadPowerW ?? 0)) W", color: .green)
-                    MetricBox(title: "Mua từ EVN", value: String(format: "%.2f kWh", td.gridImportKwh), sub: "Phát: \(String(format: "%.2f", td.gridExportKwh)) kWh", color: .red)
-                    MetricBox(title: "Biến tần & Pin", value: rt.batterySocPct != nil ? "\(Int(rt.batterySocPct!))%" : "Không có pin", sub: "Nhiệt: \(rt.deviceTempC.map { String(format: "%.1f°C", $0) } ?? "--")", color: .blue)
+                    MetricBox(icon: "sun.max.fill", title: "Sản lượng PV", value: String(format: "%.2f kWh", td.pvKwh), sub: "PV: \(Int(rt.pvPowerW ?? 0)) W", color: .orange)
+                    MetricBox(icon: "house.fill", title: "Tiêu thụ hôm nay", value: String(format: "%.2f kWh", td.totalLoadKwh), sub: "Tải: \(Int(rt.loadPowerW ?? 0)) W", color: .green)
+                    MetricBox(icon: "bolt.fill", title: "Mua từ EVN", value: String(format: "%.2f kWh", td.gridImportKwh), sub: "Phát: \(String(format: "%.2f", td.gridExportKwh)) kWh", color: .red)
+                    MetricBox(icon: "cpu.fill", title: "Biến tần & Pin", value: rt.batterySocPct != nil ? "\(Int(rt.batterySocPct!))%" : "Không có pin", sub: "Nhiệt: \(rt.deviceTempC.map { String(format: "%.1f°C", $0) } ?? "--")", color: .blue)
                 }
 
                 // Biểu đồ công suất hôm nay
@@ -85,15 +96,20 @@ struct HomeView: View {
                             .font(.headline)
                         Chart(series.indices, id: \.self) { idx in
                             let p = series[idx]
+                            AreaMark(x: .value("Thời gian", idx), y: .value("PV", p.pvW))
+                                .foregroundStyle(LinearGradient(colors: [.yellow.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
+                                .interpolationMethod(.catmullRom)
                             LineMark(x: .value("Thời gian", idx), y: .value("PV", p.pvW))
                                 .foregroundStyle(.yellow)
+                                .interpolationMethod(.catmullRom)
                             LineMark(x: .value("Thời gian", idx), y: .value("Tải", p.loadW))
                                 .foregroundStyle(.green)
+                                .interpolationMethod(.catmullRom)
                         }
-                        .frame(height: 180)
+                        .frame(height: 190)
                     }
                     .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
                 }
             }
             .padding(.horizontal)
@@ -106,16 +122,25 @@ struct HomeView: View {
 }
 
 private struct MetricBox: View {
+    let icon: String
     let title: String
     let value: String
     let sub: String
     let color: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption.bold())
-                .foregroundColor(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title)
+                    .font(.caption.bold())
+                    .foregroundColor(.secondary)
+                Spacer()
+                Image(systemName: icon)
+                    .font(.caption.bold())
+                    .foregroundColor(color)
+                    .padding(6)
+                    .background(color.opacity(0.14), in: Circle())
+            }
             Text(value)
                 .font(.title3.bold())
                 .foregroundColor(color)
@@ -125,6 +150,7 @@ private struct MetricBox: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
     }
 }

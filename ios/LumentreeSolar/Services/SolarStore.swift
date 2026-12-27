@@ -171,7 +171,7 @@ final class SolarStore: ObservableObject {
 
             await withTaskGroup(of: (String, DailyEnergy?, [PowerPoint]?).self) { group in
                 var iterator = dates.makeIterator()
-                for _ in 0..<6 {
+                for _ in 0..<4 {
                     if let dStr = iterator.next() {
                         group.addTask {
                             let res = try? await apiRef.fetchDayDetail(deviceSN: sn, token: tok, dateStr: dStr)

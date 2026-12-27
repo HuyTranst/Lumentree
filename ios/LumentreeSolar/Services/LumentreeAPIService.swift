@@ -17,7 +17,12 @@ final class LumentreeAPIService {
         req.setValue("1.6.3", forHTTPHeaderField: "versionCode")
         req.setValue("2", forHTTPHeaderField: "platform")
         req.setValue("1", forHTTPHeaderField: "wifiStatus")
+        req.setValue(
+            "Mozilla/5.0 (Linux; Android 10; SM-G970F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.120 Mobile Safari/537.36",
+            forHTTPHeaderField: "User-Agent"
+        )
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
+        req.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
         if let token, !token.isEmpty {
             req.setValue(token, forHTTPHeaderField: "Authorization")
         }
@@ -36,11 +41,10 @@ final class LumentreeAPIService {
         }
         let (tData, _) = try await session.data(for: makeRequest(url: timeURL))
         let tJSON = try JSONSerialization.jsonObject(with: tData) as? [String: Any]
-        let serverTime = (tJSON?["data"] as? [String: Any])?["serverTime"]
-        let stStr = serverTime.map { "\($0)" } ?? ""
-        if stStr.isEmpty {
+        guard let stNum = (tJSON?["data"] as? [String: Any])?["serverTime"] as? NSNumber else {
             throw NSError(domain: "LumentreeAPI", code: 1, userInfo: [NSLocalizedDescriptionKey: "Không lấy được serverTime"])
         }
+        let stStr = String(stNum.int64Value)
 
         guard let shareURL = URL(string: "\(baseURL)/lesvr/shareDevices") else {
             throw URLError(.badURL)
