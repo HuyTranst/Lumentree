@@ -15,7 +15,7 @@ private struct PersistedStore: Codable {
 final class SolarStore: ObservableObject {
     @Published var settings = AppSettings()
     @Published var tiers: [EvnTier] = EvnCalculator.defaultTiers
-    @Published var deviceInfo = DeviceInfo(deviceID: "H250521206", deviceSN: "H250521206", deviceType: "", ratedPowerKw: 4.0)
+    @Published var deviceInfo = DeviceInfo(deviceID: "", deviceSN: "", deviceType: "", ratedPowerKw: 4.0)
     @Published var realtime = RealtimeData()
     @Published var mqttConnected = false
     @Published var mqttError: String?
@@ -54,7 +54,12 @@ final class SolarStore: ObservableObject {
         }
     }
 
+    var needsDeviceSetup: Bool {
+        settings.deviceID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     func start() {
+        guard !needsDeviceSetup else { return }
         Task {
             await connectAndSync(forceAll: false)
         }
@@ -64,6 +69,25 @@ final class SolarStore: ObservableObject {
                 await self?.refreshTodayOnly()
             }
         }
+    }
+
+    func saveDeviceIDAndConnect(_ newID: String) {
+        let clean = newID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !clean.isEmpty else {
+            showToast("Vui lòng nhập Device ID")
+            return
+        }
+        if clean != settings.deviceID {
+            dailyMap.removeAll()
+            dayPointsMap.removeAll()
+            token = ""
+            realtime = RealtimeData()
+        }
+        settings.deviceID = clean
+        deviceInfo = DeviceInfo(deviceID: clean, deviceSN: clean, deviceType: "", ratedPowerKw: settings.systemPowerKw)
+        saveToDisk()
+        start()
+        showToast("Đã lưu Device ID: \(clean)")
     }
 
     var todayString: String {

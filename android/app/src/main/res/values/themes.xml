@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.LumentreeSolar" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

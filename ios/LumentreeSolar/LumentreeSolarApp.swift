@@ -46,6 +46,12 @@ struct LumentreeSolarApp: App {
                 }
             }
             .preferredColorScheme(colorSchemeOverride)
+            .sheet(isPresented: Binding(
+                get: { store.needsDeviceSetup },
+                set: { _ in }
+            )) {
+                DeviceSetupSheet(store: store)
+            }
             .onAppear {
                 store.start()
             }

@@ -9,8 +9,9 @@ struct SettingsView: View {
                 HStack {
                     Text("Device ID")
                     Spacer()
-                    TextField("H250521206", text: $store.settings.deviceID)
+                    TextField("Nhập Device ID", text: $store.settings.deviceID)
                         .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                 }
                 HStack {
@@ -27,9 +28,9 @@ struct SettingsView: View {
                         .multilineTextAlignment(.trailing)
                         .keyboardType(.numberPad)
                 }
-                Button("Lưu & Kết nối lại") {
+                Button("Lưu ID & Kết nối lại") {
                     hideKeyboard()
-                    store.saveSettingsAndReconnect()
+                    store.saveDeviceIDAndConnect(store.settings.deviceID)
                 }
                 Button("Đồng bộ dữ liệu 3 tháng ngay") {
                     hideKeyboard()

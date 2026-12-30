@@ -9,6 +9,9 @@ ios/build/
 ios/Payload/
 ios/*.ipa
 ios/LumentreeSolar.xcodeproj/
+android/.gradle/
+android/build/
+android/app/build/
 hub-go/lumentree-hub-mipsle
 hub-go/web/
 backups/

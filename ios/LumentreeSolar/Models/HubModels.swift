@@ -106,7 +106,7 @@ struct AlertLog: Codable, Identifiable {
 }
 
 struct AppSettings: Codable {
-    var deviceID: String = "H250521206"
+    var deviceID: String = ""
     var systemPowerKw: Double = 4.0
     var pollIntervalSec: Int = 5
     var vatPercent: Double = 8.0
