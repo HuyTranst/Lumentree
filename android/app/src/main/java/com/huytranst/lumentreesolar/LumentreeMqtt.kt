@@ -82,8 +82,8 @@ class LumentreeMqtt(
     private fun runSession(sn: String, delayMs: Long) {
         val sock = Socket()
         socket = sock
-        sock.connect(InetSocketAddress("lesvr.suntcn.com", 1886), 10000)
-        sock.soTimeout = 45000
+        sock.connect(InetSocketAddress("lesvr.suntcn.com", 1886), 8000)
+        sock.soTimeout = 15000
 
         val out = sock.getOutputStream()
         val inp = DataInputStream(sock.getInputStream())

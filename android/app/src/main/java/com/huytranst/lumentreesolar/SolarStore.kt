@@ -116,6 +116,26 @@ class SolarStore(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun onAppForeground() {
+        if (needsDeviceSetup) return
+        val sn = deviceSN.ifEmpty { settings.deviceID.trim() }
+        mqtt.start(sn, settings.pollIntervalSec)
+        viewModelScope.launch {
+            val tStr = todayString()
+            runCatching {
+                val res = withContext(Dispatchers.IO) { LumentreeApi.fetchDayDetail(sn, token, tStr) }
+                dailyMap = dailyMap + (tStr to res.first)
+                if (res.second.isNotEmpty()) todaySeries = res.second
+                saveToPrefs()
+            }
+        }
+    }
+
+    fun onAppBackground() {
+        mqtt.stop()
+        mqttConnected = false
+    }
+
     private suspend fun connectAndSync(forceAll: Boolean) {
         val devID = settings.deviceID.trim()
         if (devID.isEmpty()) return

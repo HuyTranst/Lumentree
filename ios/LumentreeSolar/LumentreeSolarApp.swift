@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct LumentreeSolarApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store = SolarStore()
     @State private var selectedTab: AppTab = .home
 
@@ -54,6 +55,16 @@ struct LumentreeSolarApp: App {
             }
             .onAppear {
                 store.start()
+            }
+            .onChange(of: scenePhase) { newPhase in
+                switch newPhase {
+                case .active:
+                    store.handleAppBecameActive()
+                case .background:
+                    store.handleAppWentBackground()
+                default:
+                    break
+                }
             }
         }
     }

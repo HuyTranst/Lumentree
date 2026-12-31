@@ -15,10 +15,12 @@ final class LumentreeMQTTService {
     private var connection: NWConnection?
     private var pollTimer: Timer?
     private var pingTimer: Timer?
+    private var watchdogTimer: Timer?
     private var deviceSN: String = ""
     private var intervalSec: TimeInterval = 5
     private var isStopped = false
     private var rxBuffer = Data()
+    private var lastDataAt = Date()
 
     var onSnapshot: ((Bool, RealtimeData?, String?) -> Void)?
 
@@ -32,10 +34,14 @@ final class LumentreeMQTTService {
 
     func stop() {
         isStopped = true
-        pollTimer?.invalidate()
-        pollTimer = nil
-        pingTimer?.invalidate()
-        pingTimer = nil
+        DispatchQueue.main.async { [weak self] in
+            self?.pollTimer?.invalidate()
+            self?.pollTimer = nil
+            self?.pingTimer?.invalidate()
+            self?.pingTimer = nil
+            self?.watchdogTimer?.invalidate()
+            self?.watchdogTimer = nil
+        }
         connection?.cancel()
         connection = nil
         rxBuffer.removeAll()
@@ -44,15 +50,27 @@ final class LumentreeMQTTService {
     private func connect() {
         guard !isStopped, !deviceSN.isEmpty else { return }
         rxBuffer.removeAll()
+        lastDataAt = Date()
         let conn = NWConnection(host: host, port: port, using: .tcp)
         self.connection = conn
+
+        conn.viabilityUpdateHandler = { [weak self] isViable in
+            guard let self, !self.isStopped else { return }
+            if !isViable {
+                self.onSnapshot?(false, nil, "Mạng gián đoạn, đang kết nối lại...")
+                self.reconnectNow()
+            }
+        }
 
         conn.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
             switch state {
             case .ready:
+                self.lastDataAt = Date()
                 self.sendConnect()
                 self.receiveLoop()
+            case .waiting(let err):
+                self.onSnapshot?(false, nil, "Đang chờ mạng: \(err.localizedDescription)")
             case .failed(let err):
                 self.onSnapshot?(false, nil, "Lỗi MQTT: \(err.localizedDescription)")
                 self.scheduleReconnect()
@@ -63,6 +81,15 @@ final class LumentreeMQTTService {
             }
         }
         conn.start(queue: .global(qos: .utility))
+    }
+
+    private func reconnectNow() {
+        guard !isStopped else { return }
+        connection?.cancel()
+        connection = nil
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            self?.connect()
+        }
     }
 
     private func scheduleReconnect() {
@@ -129,6 +156,15 @@ final class LumentreeMQTTService {
             self.pingTimer?.invalidate()
             self.pingTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
                 self?.connection?.send(content: Data([0xC0, 0x00]), completion: .contentProcessed { _ in })
+            }
+            self.watchdogTimer?.invalidate()
+            self.watchdogTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+                guard let self, !self.isStopped else { return }
+                if Date().timeIntervalSince(self.lastDataAt) > 15 {
+                    self.lastDataAt = Date()
+                    self.onSnapshot?(false, nil, "Kết nối quá hạn, đang mở lại...")
+                    self.reconnectNow()
+                }
             }
         }
     }
@@ -197,6 +233,7 @@ final class LumentreeMQTTService {
                     let msg = payload.subdata(in: (2 + tLen)..<payload.count)
                     let hexStr = msg.map { String(format: "%02x", $0) }.joined()
                     if let parsed = parseModbusHex(hexStr) {
+                        lastDataAt = Date()
                         onSnapshot?(true, parsed, nil)
                     }
                 }

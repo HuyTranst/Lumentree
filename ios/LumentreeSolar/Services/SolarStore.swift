@@ -71,6 +71,20 @@ final class SolarStore: ObservableObject {
         }
     }
 
+    func handleAppBecameActive() {
+        guard !needsDeviceSetup else { return }
+        let sn = deviceInfo.deviceSN.isEmpty ? settings.deviceID : deviceInfo.deviceSN
+        mqtt.start(deviceSN: sn, intervalSec: settings.pollIntervalSec)
+        Task {
+            await refreshTodayOnly()
+        }
+    }
+
+    func handleAppWentBackground() {
+        mqtt.stop()
+        mqttConnected = false
+    }
+
     func saveDeviceIDAndConnect(_ newID: String) {
         let clean = newID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !clean.isEmpty else {
